@@ -271,7 +271,7 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				filename: strFilename,
 				id: scopeId,
 				scoped: descStyle.scoped !== undefined ? descStyle.scoped : false,
-				trim: false,
+				trim: true,
 				...processStyles === undefined ? {
 					preprocessLang: descStyle.lang,
 					preprocessOptions: {
