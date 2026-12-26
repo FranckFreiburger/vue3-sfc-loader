@@ -90,6 +90,10 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 		sourceMap: genSourcemap,
 	});
 
+	for ( const err of errors ) {
+		const start = 'loc' in err ? err.loc?.start : undefined;
+		log?.('error', 'SFC parse', formatErrorLineColumn(err.message, strFilename, source, start?.line, start?.column) );
+	}
 
 	const customBlockCallbacks : (CustomBlockCallback|undefined)[] = customBlockHandler !== undefined ? await Promise.all( descriptor.customBlocks.map((block) => customBlockHandler(block, filename, options)) ) : [];
 
