@@ -113,10 +113,8 @@ function defaultGetResource(pathCx : PathContext, options : Options) : Resource 
 				}
 			}
 			
-			if ( !res ) {
-				
-				log?.('error', `There is no file avaialable such as "${ path }"`);
-			}			
+			if ( res == null )
+				throw new TypeError(`Unable to get file content for "${ path }"`);
 
 			return {
 				type: res.type !== undefined ? res.type : Path.extname(getPathname(pathStr)),
