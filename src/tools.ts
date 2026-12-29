@@ -32,7 +32,6 @@ import {
 	ValueFactory,
 	ModuleExport,
 	Module,
-	LoadingType,
 	PathContext,
 	AbstractPath,
 	File,
@@ -293,7 +292,7 @@ export async function loadModuleInternal(pathCx : PathContext, options : Options
 	}
 
 
-	moduleCache[id] = new Loading((async () => {
+	const loading = new Loading((async () => {
 
 		// note: null module is accepted
 		let module : ModuleExport | undefined | null = undefined;
@@ -319,7 +318,14 @@ export async function loadModuleInternal(pathCx : PathContext, options : Options
 
 	})());
 
-	return await (moduleCache[id] as LoadingType<ModuleExport>).promise;
+	moduleCache[id] = loading;
+
+	return await loading.promise.catch(ex => {
+
+		if ( moduleCache[id] === loading )
+			delete moduleCache[id];
+		throw ex;
+	});
 }
 
 
