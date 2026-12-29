@@ -136,12 +136,17 @@ export async function withCache( cacheInstance : Cache|undefined, key : any[], v
 export class Loading {
 
 	promise : Promise<ModuleExport>;
+	waitingOn : Set<Loading>;
 
 	constructor(promise : Promise<ModuleExport>) {
 
 		this.promise = promise;
+		this.waitingOn = new Set();
 	}
 }
+
+const loadingContext : unique symbol = Symbol('loadingContext');
+type ModuleOptions = Options & { [loadingContext]?: Loading };
 
 
 
@@ -292,23 +297,24 @@ export async function loadModuleInternal(pathCx : PathContext, options : Options
 	}
 
 
+	const moduleOptions : ModuleOptions = { ...options };
 	const loading = new Loading((async () => {
 
 		// note: null module is accepted
 		let module : ModuleExport | undefined | null = undefined;
 
 		if ( loadModule )
-			module = await loadModule(id, options);
+			module = await loadModule(id, moduleOptions);
 
 		if ( module === undefined ) {
 
 			const { getContentData, type } = await getContent();
 
 			if ( handleModule !== undefined )
-				module = await handleModule(type, getContentData, path, options);
+				module = await handleModule(type, getContentData, path, moduleOptions);
 
 			if ( module === undefined )
-				module = await handleModuleInternal(type, getContentData, path, options);
+				module = await handleModuleInternal(type, getContentData, path, moduleOptions);
 
 			if ( module === undefined )
 				throw new TypeError(`Unable to handle ${ type } files (${ path })`);
@@ -318,6 +324,7 @@ export async function loadModuleInternal(pathCx : PathContext, options : Options
 
 	})());
 
+	moduleOptions[loadingContext] = loading;
 	moduleCache[id] = loading;
 
 	return await loading.promise.catch(ex => {
@@ -342,8 +349,14 @@ export function defaultCreateCJSModule(refPath : AbstractPath, source : string, 
 	const require = function(relPath : string) {
 
 		const { id } = getResource({ refPath, relPath }, options);
-		if ( id in moduleCache )
-			return moduleCache[id];
+		if ( id in moduleCache ) {
+
+			const mod = moduleCache[id];
+			if ( mod instanceof Loading )
+				throw new Error(`require(${ JSON.stringify(id) }) failed. module is still loading`);
+
+			return mod;
+		}
 
 		throw new Error(`require(${ JSON.stringify(id) }) failed. module not found in moduleCache`);
 	}
@@ -394,13 +407,59 @@ export async function createJSModule(source : string, moduleSourceType : boolean
 }
 
 
+function reaches(from : Loading, target : Loading, seen = new Set<Loading>()) : boolean {
+
+	if ( from === target )
+		return true;
+
+	if ( seen.has(from) )
+		return false;
+
+	seen.add(from);
+
+	return [ ...from.waitingOn ].some(next => reaches(next, target, seen));
+}
+
 /**
  * Just load and cache given dependencies.
  * @internal
  */
 export async function loadDeps(refPath : AbstractPath, deps : AbstractPath[], options : Options) : Promise<void> {
 
-	await Promise.all(deps.map(relPath => loadModuleInternal({ refPath, relPath }, options)))
+	const { moduleCache } = options;
+	const self = (options as ModuleOptions)[loadingContext];
+
+	if ( !self )
+		return Promise.all(deps.map(relPath => loadModuleInternal({ refPath, relPath }, options))).then(() => {});
+
+	const toAwait : Promise<ModuleExport>[] = [];
+
+	try {
+
+		for ( const relPath of deps ) {
+
+			const { id } = options.getResource({ refPath, relPath }, options);
+			const cached = id in moduleCache ? moduleCache[id] : undefined;
+			const isLoading = cached instanceof Loading;
+
+			// reject only the dependency edge that would close a cycle in the active wait-for graph
+			if ( isLoading && (cached === self || reaches(cached, self)) )
+				throw new Error(`Circular dependency detected: "${ String(refPath) }" -> "${ id }"`);
+
+			const p = isLoading ? cached.promise : loadModuleInternal({ refPath, relPath }, options);
+			p.catch(() => {}); // handle rejections even if a later dep throws before Promise.all attaches
+
+			if ( moduleCache[id] instanceof Loading )
+				self.waitingOn.add(moduleCache[id]);
+
+			toAwait.push(p);
+		}
+
+		await Promise.all(toAwait);
+	} finally {
+
+		self.waitingOn.clear();
+	}
 }
 
 

@@ -1311,6 +1311,151 @@ const { defaultFilesFactory, createPage } = require('./testsTools.js');
 		}
 
 
+		test('rejects circular dependencies instead of hanging and evicts failed modules', async () => {
+
+			const { page, output } = await createPage({
+				files: {
+					...files,
+					'/a.vue': `
+						<script>
+							import b from './b.vue';
+							export default { components: { BComp: b } };
+						</script>
+						<template><BComp/></template>
+					`,
+					'/b.vue': `
+						<script>
+							import a from './a.vue';
+							export default { components: { AComp: a } };
+						</script>
+						<template><AComp/></template>
+					`,
+					'/x.mjs': `import { y } from './y.mjs'; export const x = y;`,
+					'/y.mjs': `import { x } from './x.mjs'; export const y = x;`,
+					'/pa.mjs': `import { pb } from './pb.mjs'; export const pa = pb;`,
+					'/pb.mjs': `import { pa } from './pa.mjs'; export const pb = pa;`,
+					'/shared.mjs': `export const val = 20;`,
+					'/left.mjs': `import { val } from './shared.mjs'; export const left = val + 1;`,
+					'/right.mjs': `import { val } from './shared.mjs'; export const right = val + 2;`,
+					'/root.mjs': `import { left } from './left.mjs'; import { right } from './right.mjs'; export const total = left + right;`,
+					'/boot.js': `
+						export default async function boot({ options }) {
+
+							const { loadModule } = window['vue${ vueTarget }-sfc-loader'];
+							const results = {};
+
+							const attempt = async (fn) => {
+								try {
+									return { ok: true, value: await fn() };
+								} catch (ex) {
+									return { ok: false, message: ex && ex.message ? ex.message : String(ex) };
+								}
+							};
+
+							results.sfcCycle = await attempt(() => loadModule('/a.vue', options));
+							results.cachedAfterSfcCycle = Object.keys(options.moduleCache).filter(k => k !== 'vue');
+
+							results.mjsCycle = await attempt(() => loadModule('/x.mjs', options));
+
+							// concurrent root loads forming a cycle between sibling branches
+							results.parallelCycle = await attempt(async () => {
+								const settled = await Promise.allSettled([
+									loadModule('/pa.mjs', options),
+									loadModule('/pb.mjs', options),
+								]);
+								if (settled.some(r => r.status === 'fulfilled'))
+									throw new Error('expected all circular loads to reject');
+								throw settled[0].reason;
+							});
+							results.cachedAfterCycles = Object.keys(options.moduleCache).filter(k => k !== 'vue');
+
+							// non-cyclic diamond graph must still load concurrently
+							results.diamond = await attempt(async () => (await loadModule('/root.mjs', options)).total);
+
+							const el = document.createElement('pre');
+							el.id = 'result';
+							el.textContent = JSON.stringify(results);
+							document.body.appendChild(el);
+						}
+					`,
+				}
+			});
+
+			await page.waitForSelector('#result');
+			const results = JSON.parse(await page.$eval('#result', el => el.textContent));
+
+			expect(results.sfcCycle.ok).toBe(false);
+			expect(results.sfcCycle.message).toContain('Circular dependency');
+			expect(results.cachedAfterSfcCycle).toEqual([]);
+
+			expect(results.mjsCycle.ok).toBe(false);
+			expect(results.mjsCycle.message).toContain('Circular dependency');
+
+			expect(results.parallelCycle.ok).toBe(false);
+			expect(results.parallelCycle.message).toContain('Circular dependency');
+			expect(results.cachedAfterCycles).toEqual([]);
+
+			expect(results.diamond).toEqual({ ok: true, value: 43 });
+			expect(output.filter(e => e.type === 'pageerror')).toEqual([]);
+		});
+
+
+		test('require() throws instead of returning a Loading object while a module is loading', async () => {
+
+			const { page, output } = await createPage({
+				files: {
+					...files,
+					'/caller.mjs': `export function req(p) { return require(p); }`,
+					'/slow.mjs': `export const v = 42;`,
+					'/boot.js': `
+						export default async function boot({ options }) {
+
+							const { loadModule } = window['vue${ vueTarget }-sfc-loader'];
+							const results = {};
+							const caller = await loadModule('/caller.mjs', options);
+
+							let releaseSlow;
+							const slowGate = new Promise(resolve => { releaseSlow = resolve; });
+							const origGetFile = options.getFile;
+							options.getFile = async (path) => {
+								if (String(path) === '/slow.mjs')
+									await slowGate;
+								return origGetFile(path);
+							};
+
+							const slowPromise = loadModule('/slow.mjs', options);
+
+							try {
+								caller.req('./slow.mjs');
+								results.earlyRequire = 'no error';
+							} catch (ex) {
+								results.earlyRequire = ex.message;
+							}
+
+							releaseSlow();
+							results.slowLoaded = (await slowPromise).v;
+							options.getFile = origGetFile;
+							results.afterLoadRequire = caller.req('./slow.mjs').v;
+
+							const el = document.createElement('pre');
+							el.id = 'result';
+							el.textContent = JSON.stringify(results);
+							document.body.appendChild(el);
+						}
+					`,
+				}
+			});
+
+			await page.waitForSelector('#result');
+			const results = JSON.parse(await page.$eval('#result', el => el.textContent));
+
+			expect(results.earlyRequire).toContain('module is still loading');
+			expect(results.slowLoaded).toBe(42);
+			expect(results.afterLoadRequire).toBe(42);
+			expect(output.filter(e => e.type === 'pageerror')).toEqual([]);
+		});
+
+
 
 
 
