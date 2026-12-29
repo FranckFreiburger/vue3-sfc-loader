@@ -184,7 +184,12 @@ export function parseDeps(fileAst : t.File) : string[] {
 		ExportAllDeclaration(path: NodePath<t.ExportAllDeclaration>) {
 
 			requireList.push(path.node.source.value);
-		},		
+		},
+		ExportNamedDeclaration(path: NodePath<t.ExportNamedDeclaration>) {
+
+			if ( path.node.source )
+				requireList.push(path.node.source.value);
+		},
 		ImportDeclaration(path : NodePath<t.ImportDeclaration>) {
 
 			requireList.push(path.node.source.value);
