@@ -670,6 +670,39 @@ const { defaultFilesFactory, createPage } = require('./testsTools.js');
 		});
 
 
+		test('html template language and css style language', async () => {
+
+			const { page, output } = await createPage({
+				files: {
+					...files,
+					'/main.vue': `
+						<template lang="html">
+							<span class="hello-world">Hello World !</span>
+						</template>
+						<style lang="css">
+							.hello-world {
+								background: red;
+							}
+						</style>
+						<style scoped lang="css">
+							.hello-world {
+								color: blue;
+							}
+						</style>
+					`,
+				}
+			});
+
+			await expect(page.$eval('#app', el => el.textContent.trim())).resolves.toBe('Hello World !');
+			await expect(page.$eval('#app .hello-world', el => {
+
+				const { backgroundColor, color } = getComputedStyle(el);
+				return { backgroundColor, color };
+			})).resolves.toEqual({ backgroundColor: 'rgb(255, 0, 0)', color: 'rgb(0, 0, 255)' });
+
+		});
+
+
 		test('error when using import/export in .js', async () => {
 
 			const { page, output } = await createPage({

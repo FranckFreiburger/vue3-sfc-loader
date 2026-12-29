@@ -108,9 +108,12 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 		component.__scopeId = scopeId;
 	}
 
+	// html is the default template language, it has no processor
+	const templateLang = descriptor.template?.lang === 'html' ? undefined : descriptor.template?.lang;
+
 	// hack: asynchronously preloads the language processor before it is required by the synchronous preprocessCustomRequire() callback, see below
-	if ( descriptor.template && descriptor.template.lang )
-		await loadModuleInternal({ refPath: filename, relPath: descriptor.template.lang }, options);
+	if ( templateLang )
+		await loadModuleInternal({ refPath: filename, relPath: templateLang }, options);
 
 
 	const compileTemplateOptions : SFCTemplateCompileOptions|undefined = descriptor.template ? {
@@ -130,7 +133,7 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 			mode: 'module', // see: https://github.com/vuejs/vue-next/blob/15baaf14f025f6b1d46174c9713a2ec517741d0d/packages/compiler-core/src/options.ts#L160
 		},
 		//	transformAssetUrls
-		preprocessLang: descriptor.template.lang,
+		preprocessLang: templateLang,
 		preprocessCustomRequire: id => moduleCache[id], // makes consolidate optional, see https://github.com/vuejs/vue-next/blob/15baaf14f025f6b1d46174c9713a2ec517741d0d/packages/compiler-sfc/src/compileTemplate.ts#L111-L113
 	} : undefined;
 
@@ -274,7 +277,8 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				preventCache();
 
 			// hack: asynchronously preloads the language processor before it is required by the synchronous preprocessCustomRequire() callback, see below
-			if ( processStyles === undefined && descStyle.lang !== undefined )
+			// css is the default style language, it has no processor
+			if ( processStyles === undefined && descStyle.lang !== undefined && descStyle.lang !== 'css' )
 				await loadModuleInternal({ refPath: filename, relPath: descStyle.lang }, options);
 
 			// src: https://github.com/vuejs/vue-next/blob/15baaf14f025f6b1d46174c9713a2ec517741d0d/packages/compiler-sfc/src/compileStyle.ts#L70

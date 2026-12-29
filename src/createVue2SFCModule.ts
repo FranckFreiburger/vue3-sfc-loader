@@ -96,9 +96,12 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 
 	const scopeId = `data-v-${hash(strFilename)}`;
 
+	// html is the default template language, it has no processor
+	const templateLang = descriptor.template?.lang === 'html' ? undefined : descriptor.template?.lang;
+
 	// hack: asynchronously preloads the language processor before it is required by the synchronous preprocessCustomRequire() callback, see below
-	if ( descriptor.template && descriptor.template.lang )
-		await loadModuleInternal({ refPath: filename, relPath: descriptor.template.lang }, options);
+	if ( templateLang )
+		await loadModuleInternal({ refPath: filename, relPath: templateLang }, options);
 
 
 	const hasScoped = descriptor.styles.some(e => e.scoped);
@@ -125,15 +128,15 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 	} : null;
 
 	// Vue2 doesn't support preprocessCustomRequire, so we have to preprocess manually
-	if (descriptor.template?.lang) {
-		const preprocess = moduleCache[descriptor.template.lang] as any;
+	if (templateLang) {
+		const preprocess = moduleCache[templateLang] as any;
 		compileTemplateOptions.source =
 			await withCache(
 				compiledCache,
 				[
 					vueVersion,
 					compileTemplateOptions.source,
-					descriptor.template.lang,
+					templateLang,
 				],
 				async ({ preventCache }) => {
 
@@ -285,7 +288,8 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 			}
 
 			// Vue2 doesn't support preprocessCustomRequire, so we have to preprocess manually
-			if ( descStyle.lang && processors[descStyle.lang] === undefined )
+			// css is the default style language, it has no processor
+			if ( descStyle.lang && descStyle.lang !== 'css' && processors[descStyle.lang] === undefined )
 				processors[descStyle.lang] = await loadModuleInternal({ refPath: filename, relPath: descStyle.lang }, options) as StylePreprocessor;
 
 			const compiledStyle = await sfc_compileStyleAsync(compileStyleOptions);
