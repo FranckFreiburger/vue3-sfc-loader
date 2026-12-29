@@ -579,6 +579,18 @@ const { defaultFilesFactory, createPage } = require('./testsTools.js');
 
 		if ( vueTarget === 3 ) {
 
+			test('report SFC parse errors when a fallback HTML page is returned', async () => {
+
+				const { output } = await createPage({
+					files: {
+						...files,
+						'/main.vue': '<!doctype html><html><body><div id="app"></div></body></html>'
+					}
+				});
+				expect(output.some(e => e.type === 'error' && e.content[0] === 'SFC parse' && e.content[1].includes('/main.vue'))).toBe(true);
+
+			});
+
 			test('async setup script', async () => {
 
 				const { page, output } = await createPage({
