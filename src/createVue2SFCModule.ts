@@ -196,6 +196,7 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				compiledCache,
 				[
 					vueVersion,
+					isProd,
 					devMode,
 					compileTemplateOptions.source,
 					delimiters,
