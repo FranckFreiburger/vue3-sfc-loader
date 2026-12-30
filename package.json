@@ -114,7 +114,7 @@
     "vue": "^3.4.18",
     "vue2": "npm:vue@^2.7.16",
     "webpack": "^5.114.5",
-    "webpack-bundle-analyzer": "^4.5.0",
+    "webpack-bundle-analyzer": "^5.4.3",
     "webpack-cli": "^8.0.0"
   },
   "dependencies": {
