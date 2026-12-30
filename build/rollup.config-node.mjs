@@ -53,6 +53,7 @@ async function configFactory({ name, vueTarget, libraryTargetModule }) {
                 compilerOptions: {
                     target: 'ES2017', // keep async/await
                     allowSyntheticDefaultImports: true,
+                    types: ['node'],
                 }
             }), // beware: order is important !
             terser({
