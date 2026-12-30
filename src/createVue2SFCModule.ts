@@ -255,6 +255,9 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 
 		const srcRaw = descStyle.src ? (await (await getResource({ refPath: filename, relPath: descStyle.src }, options).getContent()).getContentData(false)) as string : descStyle.content;
 
+		// css is the default style language, it has no processor
+		const styleLang = descStyle.lang === 'css' ? undefined : descStyle.lang;
+
 		const style = await withCache(
 			compiledCache,
 			[
@@ -278,7 +281,7 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				scoped: descStyle.scoped !== undefined ? descStyle.scoped : false,
 				trim: true,
 				...processStyles === undefined ? {
-					preprocessLang: descStyle.lang,
+					preprocessLang: styleLang,
 					preprocessOptions: {
 						preprocessOptions: {
 							customRequire: (id: string) => moduleCache[id]
@@ -288,9 +291,8 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 			}
 
 			// Vue2 doesn't support preprocessCustomRequire, so we have to preprocess manually
-			// css is the default style language, it has no processor
-			if ( descStyle.lang && descStyle.lang !== 'css' && processors[descStyle.lang] === undefined )
-				processors[descStyle.lang] = await loadModuleInternal({ refPath: filename, relPath: descStyle.lang }, options) as StylePreprocessor;
+			if ( styleLang && processors[styleLang] === undefined )
+				processors[styleLang] = await loadModuleInternal({ refPath: filename, relPath: styleLang }, options) as StylePreprocessor;
 
 			const compiledStyle = await sfc_compileStyleAsync(compileStyleOptions);
 			if ( compiledStyle.errors.length ) {

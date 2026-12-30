@@ -257,6 +257,9 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 	for ( const descStyle of descriptor.styles ) {
 
 		const srcRaw = descStyle.src ? (await (await getResource({ refPath: filename, relPath: descStyle.src }, options).getContent()).getContentData(false)) as string : descStyle.content;
+
+		// css is the default style language, it has no processor
+		const styleLang = descStyle.lang === 'css' ? undefined : descStyle.lang;
 		
 		const style =
 			await withCache(
@@ -277,9 +280,8 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				preventCache();
 
 			// hack: asynchronously preloads the language processor before it is required by the synchronous preprocessCustomRequire() callback, see below
-			// css is the default style language, it has no processor
-			if ( processStyles === undefined && descStyle.lang !== undefined && descStyle.lang !== 'css' )
-				await loadModuleInternal({ refPath: filename, relPath: descStyle.lang }, options);
+			if ( processStyles === undefined && styleLang !== undefined )
+				await loadModuleInternal({ refPath: filename, relPath: styleLang }, options);
 
 			// src: https://github.com/vuejs/vue-next/blob/15baaf14f025f6b1d46174c9713a2ec517741d0d/packages/compiler-sfc/src/compileStyle.ts#L70
 			const compiledStyle = await sfc_compileStyleAsync({
@@ -290,7 +292,7 @@ export async function createSFCModule(source : string, filename : AbstractPath, 
 				scoped: descStyle.scoped,
 				trim: true,
 				...processStyles === undefined ? {
-					preprocessLang: descStyle.lang as PreprocessLang,
+					preprocessLang: styleLang as PreprocessLang,
 					preprocessCustomRequire: id => moduleCache[id],
 				} : {},
 			});
