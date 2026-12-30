@@ -326,7 +326,6 @@ ${ pkg.name } v${ pkg.version } for vue${ vueTarget }
 				'@babel/helper-module-imports$': require.resolve('@babel/helper-module-imports'),
 				'@babel/helper-module-transforms$': require.resolve('@babel/helper-module-transforms'),
 				'@babel/helper-replace-supers$': require.resolve('@babel/helper-replace-supers'),
-				'@babel/helper-simple-access$': require.resolve('@babel/helper-simple-access'),
 				'@babel/helper-validator-identifier$': require.resolve('@babel/helper-validator-identifier'),
 				'@babel/helper-split-export-declaration$': require.resolve('@babel/helper-split-export-declaration'),
 				'@babel/helper-plugin-utils$': require.resolve('@babel/helper-plugin-utils'),
